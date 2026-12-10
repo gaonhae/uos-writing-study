@@ -108,8 +108,8 @@ js = r"""
       '<h2 class="bs-title">학습 기록 불러오기</h2>',
       '</div>',
       '<div class="bs-fields">',
-      '<label class="bs-label">별명',
-      '<input id="bsn" class="search-input bs-input" placeholder="사용할 별명을 입력해 주세요" maxlength="20" autocomplete="username" required>',
+      '<label class="bs-label">아이디',
+      '<input id="bsn" class="search-input bs-input" placeholder="사용할 아이디를 입력해 주세요" maxlength="20" autocomplete="username" required>',
       '</label>',
       '<label class="bs-label">전화번호 뒤 4자리',
       '<input id="bsp" class="search-input bs-input" placeholder="숫자 4자리" inputmode="numeric" maxlength="4" pattern="\\d{4}" required>',
@@ -118,9 +118,9 @@ js = r"""
       '<p id="bse" class="bs-err" role="alert"></p>',
       '<button type="submit" class="btn btn-primary">학습 시작하기</button>',
       '<div class="bs-notice">',
-      '<div>여기서 입력한 별명과 전화번호 뒤 4자리로 다른 기기(폰·태블릿·PC)에서 로그인하면 풀이 기록과 오답 노트가 그대로 이어져요.</div>',
-      '<div>처음이면 자동으로 새 기록이 만들어지고, 이미 사용 중인 별명은 숫자가 맞아야 열려요.</div>',
-      '<div class="bs-notice-warn">별명과 숫자 4자리를 꼭 기억해 두세요. 잊으면 기록을 되찾을 수 없어요.</div>',
+      '<div>여기서 입력한 아이디와 전화번호 뒤 4자리로 다른 기기(폰·태블릿·PC)에서 로그인하면 풀이 기록과 오답 노트가 그대로 이어져요.</div>',
+      '<div>처음이면 자동으로 새 기록이 만들어지고, 이미 사용 중인 아이디는 숫자가 맞아야 열려요.</div>',
+      '<div class="bs-notice-warn">아이디와 숫자 4자리를 꼭 기억해 두세요. 잊으면 기록을 되찾을 수 없어요.</div>',
       '</div>',
       '</form>'
     ].join('');
