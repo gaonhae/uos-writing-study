@@ -91,12 +91,23 @@ js = r"""
   const getCk = () => (document.cookie.match(new RegExp('(?:^|; )'+CK+'=([^;]*)'))||[])[1];
   const setCk = v => document.cookie = CK+'='+v+'; max-age='+30*86400+'; path=/; SameSite=Lax; Secure';
   const post = (op, b) => fetch(API+'/'+op, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(b)}).then(r=>r.json().then(j=>({ok:r.ok, j})));
+  const setBadge = (t, c) => { const el = document.getElementById('syncBadge'); if (el) { el.textContent = t; el.className = 'badge ' + c; } };
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function(u, o) {
+    if (typeof u === 'string' && u.startsWith('/api/state')) {
+      return Promise.resolve(new Response('{}', {status:200, headers:{'content-type':'application/json'}}));
+    }
+    return origFetch(u, o);
+  };
   let timer; const origSet = Storage.prototype.setItem;
   Storage.prototype.setItem = function(k, v) {
     origSet.call(this, k, v);
     if (k !== KEY || !getCk()) return;
+    setBadge('저장 중...', 'badge-sub');
     clearTimeout(timer);
-    timer = setTimeout(() => post('save', {token:getCk(), state:JSON.parse(v)}), 1500);
+    timer = setTimeout(() => post('save', {token:getCk(), state:JSON.parse(v)})
+      .then(({ok}) => setBadge(ok ? '클라우드 저장됨' : '저장 실패', ok ? 'badge-ok' : 'badge-err'))
+      .catch(() => setBadge('오프라인', 'badge-err')), 1500);
   };
   function overlay() {
     const d = document.createElement('div');
@@ -135,7 +146,7 @@ js = r"""
     };
   }
   window.bsLogout = async () => { await post('logout', {token:getCk()}); localStorage.removeItem(KEY); document.cookie = CK+'=; max-age=0; path=/'; location.reload(); };
-  addEventListener('DOMContentLoaded', () => { if (!getCk()) overlay(); });
+  addEventListener('DOMContentLoaded', () => { if (!getCk()) overlay(); else setTimeout(() => setBadge('클라우드 연결됨', 'badge-ok'), 50); });
 })();
 </script>
 """ % api
