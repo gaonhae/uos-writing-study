@@ -64,6 +64,56 @@ Deno.serve(async (req) => {
     await db.from("progress").upsert({ learner_id: s.learner_id, state, updated_at: new Date().toISOString() });
     return json({ ok: true });
   }
+  if (op === "ranking") {
+    const [learnersRes, progressRes] = await Promise.all([
+      db.from("learners").select("id, nickname, created_at"),
+      db.from("progress").select("learner_id, state, updated_at"),
+    ]);
+    if (learnersRes.error || progressRes.error) {
+      return json({ error: "ranking_query_failed" }, 500);
+    }
+    const progMap = new Map<string, { state: Record<string, unknown>; updated_at: string }>();
+    for (const p of progressRes.data ?? []) {
+      progMap.set(p.learner_id, { state: (p.state ?? {}) as Record<string, unknown>, updated_at: p.updated_at });
+    }
+    let meNickname = "";
+    const rows = (learnersRes.data ?? []).map((l) => {
+      if (l.id === s.learner_id) meNickname = l.nickname;
+      const prog = progMap.get(l.id);
+      const st = prog?.state ?? {};
+      const correctIds = (st.correctIds && typeof st.correctIds === "object")
+        ? (st.correctIds as Record<string, unknown>)
+        : null;
+      let uniqueCorrect = 0;
+      if (correctIds && Object.keys(correctIds).length > 0) {
+        uniqueCorrect = Object.values(correctIds).filter(Boolean).length;
+      } else if (st.leitner && typeof st.leitner === "object") {
+        uniqueCorrect = Object.values(st.leitner as Record<string, { box?: number }>)
+          .filter((x) => x && Number(x.box) >= 2).length;
+      }
+      const totalSolved = Math.max(0, Number(st.totalSolved) || 0);
+      const totalCorrect = Math.min(totalSolved, Math.max(0, Number(st.totalCorrect) || 0));
+      const accuracy = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 1000) / 10 : 0;
+      const achievedAt = (typeof st.uniqueAchievedAt === "string" && st.uniqueAchievedAt)
+        ? st.uniqueAchievedAt
+        : (prog?.updated_at || l.created_at);
+      return {
+        nickname: l.nickname,
+        unique_correct_count: uniqueCorrect,
+        total_solved: totalSolved,
+        total_correct: totalCorrect,
+        accuracy,
+        achieved_at: achievedAt,
+      };
+    });
+    rows.sort((a, b) => {
+      if (b.unique_correct_count !== a.unique_correct_count) return b.unique_correct_count - a.unique_correct_count;
+      if (b.accuracy !== a.accuracy) return b.accuracy - a.accuracy;
+      return new Date(a.achieved_at).getTime() - new Date(b.achieved_at).getTime();
+    });
+    const items = rows.slice(0, 200).map((r, i) => ({ rank: i + 1, ...r }));
+    return json({ ok: true, me: meNickname, items });
+  }
   if (op === "logout") {
     await db.from("sessions").delete().eq("token_hash", await sha(token));
     return json({ ok: true });

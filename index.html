@@ -139,11 +139,18 @@
       const {ok, j} = await post('login', {nickname:d.querySelector('#bsn').value, pin:d.querySelector('#bsp').value});
       if (!ok) { d.querySelector('#bse').textContent = {wrong_pin:'숫자가 달라요', locked:'10분 뒤 다시 시도해 주세요'}[j.error] || '오류가 났어요'; return; }
       setCk(j.token);
+      try { origSet.call(localStorage, 'bs_nickname', j.nickname || ''); } catch (e) {}
       origSet.call(localStorage, KEY, j.state ? JSON.stringify(j.state) : (localStorage.getItem(KEY) || '{}'));
       location.reload();
     };
   }
-  window.bsLogout = async () => { await post('logout', {token:getCk()}); localStorage.removeItem(KEY); document.cookie = CK+'=; max-age=0; path=/'; location.reload(); };
+  window.__bsApi = {
+    getToken: getCk,
+    post,
+    getNickname: () => localStorage.getItem('bs_nickname') || '',
+    setNickname: (n) => { try { origSet.call(localStorage, 'bs_nickname', n || ''); } catch (e) {} }
+  };
+  window.bsLogout = async () => { await post('logout', {token:getCk()}); localStorage.removeItem(KEY); localStorage.removeItem('bs_nickname'); document.cookie = CK+'=; max-age=0; path=/'; location.reload(); };
   addEventListener('DOMContentLoaded', () => { if (!getCk()) overlay(); else setTimeout(() => setBadge('클라우드 연결됨', 'badge-ok'), 50); });
 })();
 </script>
@@ -1185,6 +1192,182 @@ p { margin: 0; }
     animation-duration: 0.01ms !important;
   }
 }
+
+/* === Ranking UI === */
+.user-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-sub);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.user-pill-btn:hover { border-color: var(--brand); color: var(--brand); }
+
+.rank-summary-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rank-summary-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.rank-summary-me {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+}
+.rank-num-big {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.rank-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rank-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sub);
+}
+.rank-mini-row.is-me {
+  background: var(--brand-soft);
+  font-weight: 700;
+}
+.rank-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.rank-me-sticky {
+  position: sticky;
+  top: 64px;
+  z-index: 10;
+  background: var(--surface);
+  border: 2px solid var(--brand);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  box-shadow: 0 6px 20px rgba(255, 111, 15, 0.14);
+  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rank-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.rank-row.is-me {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.rank-pos {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg-sub);
+  color: var(--text-sub);
+}
+.rank-pos.top1 { background: rgba(245, 158, 11, 0.18); color: #D97706; font-size: 19px; }
+.rank-pos.top2 { background: rgba(148, 163, 184, 0.22); color: #64748B; font-size: 19px; }
+.rank-pos.top3 { background: rgba(205, 127, 50, 0.18); color: #B45309; font-size: 19px; }
+.rank-name-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rank-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.rank-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-sub);
+  overflow: hidden;
+}
+.rank-row.is-me .rank-bar-track {
+  background: rgba(255, 111, 15, 0.18);
+}
+.rank-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+  transition: width .25s ease;
+}
+.rank-stats {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rank-count {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+}
+.rank-acc {
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
 </style>
 </head>
 <body>
@@ -1216,6 +1399,10 @@ p { margin: 0; }
       <span>4장 인용·참고문헌</span>
     </button>
     <div class="side-divider"></div>
+    <button class="side-nav-btn" id="sideRankingBtn" type="button">
+      <svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>
+      <span>실시간 랭킹</span>
+    </button>
     <button class="side-nav-btn" id="sideSummaryBtn" type="button">
       <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
       <span>시험 직전 핵심 요약</span>
@@ -1241,6 +1428,7 @@ p { margin: 0; }
         <button class="icon-btn" data-tab="cite" type="button">4장</button>
       </nav>
       <div class="topbar-actions">
+        <button class="user-pill-btn" id="btnUserBadge" type="button" title="실시간 랭킹 보기" style="display:none;"></button>
         <span class="badge badge-sub" id="syncBadge" style="font-size:12px;">로컬</span>
         <button class="icon-btn" id="btnSummaryTop" type="button" aria-label="핵심 요약 표">요약</button>
         <button class="icon-btn" id="btnThemeToggle" type="button" aria-label="다크 모드 전환">야간</button>
@@ -1295,6 +1483,8 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     wrongNote: [],    // array of qid
     shapeWrong: {},   // key -> { word, hanja, meaning, count, lastSeen }
     solvedIds: {},
+    correctIds: {},
+    uniqueAchievedAt: '',
     mockHistory: [],
     theme: ''
   });
@@ -1306,6 +1496,12 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     if (!st.leitner) st.leitner = {};
     if (!Array.isArray(st.wrongNote)) st.wrongNote = [];
     if (!st.solvedIds) st.solvedIds = {};
+    if (!st.correctIds || typeof st.correctIds !== 'object') st.correctIds = {};
+    if (Object.keys(st.correctIds).length === 0 && Object.keys(st.leitner).length > 0) {
+      for (const [qid, lt] of Object.entries(st.leitner)) {
+        if (lt && lt.box >= 2) st.correctIds[qid] = true;
+      }
+    }
     if (!Array.isArray(st.mockHistory)) st.mockHistory = [];
     const today = new Date().toISOString().slice(0, 10);
     if (st.todayDate !== today) {
@@ -1327,6 +1523,69 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
 
   let state = loadState();
   let syncTimer = null;
+  let leaderboardState = {
+    me: (window.__bsApi && window.__bsApi.getNickname()) || '',
+    items: [],
+    loading: false,
+    error: null,
+    fetchedAt: 0
+  };
+
+  function updateUserBadge() {
+    const btn = document.getElementById('btnUserBadge');
+    if (!btn) return;
+    const nick = leaderboardState.me || (window.__bsApi && window.__bsApi.getNickname()) || '';
+    if (nick) {
+      btn.style.display = 'inline-flex';
+      btn.textContent = nick;
+    } else {
+      btn.style.display = 'none';
+    }
+  }
+
+  function getUniqueCorrectCount() {
+    const ids = state.correctIds || {};
+    let cnt = 0;
+    for (const qid of Object.keys(ids)) {
+      if (ids[qid] && quizById[qid]) cnt += 1;
+    }
+    return cnt;
+  }
+
+  function getAccuracyPct() {
+    if (!state.totalSolved) return 0;
+    return Math.round((state.totalCorrect / state.totalSolved) * 1000) / 10;
+  }
+
+  async function fetchLeaderboard(force = false) {
+    const api = window.__bsApi;
+    if (!api || !api.getToken()) return;
+    if (leaderboardState.loading) return;
+    const now = Date.now();
+    if (!force && leaderboardState.fetchedAt && now - leaderboardState.fetchedAt < 15000) return;
+
+    leaderboardState.loading = true;
+    leaderboardState.error = null;
+    try {
+      const { ok, j } = await api.post('ranking', { token: api.getToken() });
+      if (!ok || !j || !j.ok) {
+        leaderboardState.error = '랭킹을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      } else {
+        leaderboardState.items = Array.isArray(j.items) ? j.items : [];
+        if (j.me) {
+          leaderboardState.me = j.me;
+          api.setNickname(j.me);
+          updateUserBadge();
+        }
+        leaderboardState.fetchedAt = Date.now();
+      }
+    } catch (e) {
+      leaderboardState.error = '네트워크 오류로 랭킹을 불러오지 못했습니다.';
+    } finally {
+      leaderboardState.loading = false;
+      if (currentTab === 'home' || subView === 'ranking') render();
+    }
+  }
 
   function setSyncBadge(text, kind) {
     const el = document.getElementById('syncBadge');
@@ -1466,7 +1725,17 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
   function recordResult(qid, isCorrect) {
     logDaily(isCorrect);
     state.totalSolved += 1;
-    if (isCorrect) state.totalCorrect += 1;
+    if (isCorrect) {
+      state.totalCorrect += 1;
+      if (quizById[qid]) {
+        if (!state.correctIds) state.correctIds = {};
+        if (!state.correctIds[qid]) {
+          state.correctIds[qid] = true;
+          state.uniqueAchievedAt = new Date().toISOString();
+          leaderboardState.fetchedAt = 0;
+        }
+      }
+    }
     state.solvedIds[qid] = true;
 
     const cur = state.leitner[qid] || { box: 1, wrongCount: 0, lastSeen: 0 };
@@ -1536,8 +1805,10 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     document.querySelectorAll('[data-tab]').forEach(b => {
       b.classList.toggle('active', b.dataset.tab === currentTab && !subView);
     });
+    const sRank = $('#sideRankingBtn');
     const sSum = $('#sideSummaryBtn');
     const sWrg = $('#sideWrongBtn');
+    if (sRank) sRank.classList.toggle('active', subView === 'ranking');
     if (sSum) sSum.classList.toggle('active', subView === 'summary');
     if (sWrg) sWrg.classList.toggle('active', subView === 'wrongNote');
   }
@@ -1548,12 +1819,18 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     subView = opts.subView || null;
     syncNavActive();
     render();
+    if (subView === 'ranking' || (tab === 'home' && !subView)) fetchLeaderboard(subView === 'ranking');
     window.scrollTo(0, 0);
   }
 
   function render() {
     const main = $('#mainView');
     const titleEl = $('#topbarTitle');
+    if (subView === 'ranking') {
+      titleEl.textContent = '실시간 학습 랭킹';
+      renderRanking(main);
+      return;
+    }
     if (subView === 'summary') {
       titleEl.textContent = '시험 직전 핵심 요약';
       renderSummary(main);
@@ -1587,6 +1864,15 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     const acc = state.totalSolved ? Math.round((state.totalCorrect / state.totalSolved) * 100) : 0;
     const units = getUnitProgress();
     const box1Count = Object.values(state.leitner).filter(x => x.box === 1).length;
+    const totalQuizBank = DATA.quizzes.length;
+    const myUnique = getUniqueCorrectCount();
+    const myPct = totalQuizBank ? Math.round((myUnique / totalQuizBank) * 100) : 0;
+    const myNick = leaderboardState.me || '';
+    const lbItems = leaderboardState.items || [];
+    const myRow = myNick ? lbItems.find(r => r.nickname === myNick) : null;
+    const myRankText = myRow ? `${myRow.rank}위` : (leaderboardState.loading ? '집계 중...' : '-');
+    const top3 = lbItems.slice(0, 3);
+    const medalOf = (rank) => rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}위`;
 
     main.innerHTML = `
       <div class="home-grid">
@@ -1597,7 +1883,7 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
               <span class="dday-num">${getDday()}</span>
             </div>
             <div style="font-weight:700;font-size:17px;">${esc(DATA.exam.dateText)}</div>
-            <div class="sub">${esc(DATA.exam.room)} · 총 ${DATA.quizzes.length}문항 수록</div>
+            <div class="sub">${esc(DATA.exam.room)} · 총 ${totalQuizBank}문항 수록</div>
           </section>
 
           <button class="btn btn-primary" id="ctaTodayQuiz" type="button">오늘의 퀴즈 풀기 (10문항)</button>
@@ -1632,6 +1918,47 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
         </div>
 
         <div class="home-col">
+          <section class="rank-summary-card" aria-label="내 순위 요약">
+            <div class="rank-summary-head">
+              <div>
+                <h2 style="margin:0;font-size:17px;">실시간 랭킹</h2>
+                <div class="sub" style="font-size:12.5px;margin-top:2px;">고유 맞춘 문제 수 기준 (퀴즈·모의고사·4장)</div>
+              </div>
+              <button class="icon-btn" id="goRankingBtn" type="button" style="font-weight:700;color:var(--brand);">전체 보기 ›</button>
+            </div>
+
+            <div class="rank-summary-me">
+              <div>
+                <div class="sub" style="font-size:12.5px;font-weight:700;">${myNick ? esc(myNick) + ' · ' : ''}내 순위</div>
+                <div class="rank-num-big">${myRankText}</div>
+              </div>
+              <div style="text-align:right;font-variant-numeric:tabular-nums;">
+                <div style="font-weight:800;font-size:17px;">${myUnique} <span class="sub" style="font-weight:500;font-size:13px;">/ ${totalQuizBank}문제</span></div>
+                <div class="sub" style="font-size:12.5px;">정복률 ${myPct}% · 정답률 ${acc}%</div>
+              </div>
+            </div>
+
+            <div class="progress-track"><div class="progress-fill" style="width:${myPct}%"></div></div>
+
+            ${top3.length ? `
+              <div class="rank-mini-list">
+                ${top3.map(r => {
+                  const isMe = myNick && r.nickname === myNick;
+                  return `
+                    <div class="rank-mini-row ${isMe ? 'is-me' : ''}">
+                      <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+                        <span>${medalOf(Number(r.rank))}</span>
+                        <span class="rank-name-text">${esc(r.nickname)}</span>
+                        ${isMe ? '<span class="badge badge-brand" style="font-size:11px;padding:1px 6px;">나</span>' : ''}
+                      </span>
+                      <span style="font-variant-numeric:tabular-nums;font-weight:700;">${r.unique_correct_count}문제 <span class="sub" style="font-weight:500;">(${Math.round(Number(r.accuracy) || 0)}%)</span></span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `<div class="sub" style="font-size:13px;">${leaderboardState.loading ? '랭킹 불러오는 중...' : '첫 문제를 맞춰 랭킹에 이름을 올려보세요!'}</div>`}
+          </section>
+
           <section class="card">
             <h2 style="margin-bottom:6px;">바로 가기</h2>
             <div class="list-menu">
@@ -1665,6 +1992,7 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     `;
 
     $('#ctaTodayQuiz').onclick = () => startQuizSession('daily', pickWeightedQuizzes(DATA.quizzes, 10));
+    $('#goRankingBtn').onclick = () => setTab('home', { subView: 'ranking' });
     $('#goMockBtn').onclick = () => startMockExam();
     $('#goSummaryBtn').onclick = () => setTab('home', { subView: 'summary' });
     $('#goWrongBtn').onclick = () => setTab('home', { subView: 'wrongNote' });
@@ -1673,14 +2001,115 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
       if (btn.dataset.armed === '1') {
         localStorage.removeItem(STORAGE_KEY);
         state = defaultState();
+        state.uniqueAchievedAt = new Date().toISOString();
         saveState(true);
         applyTheme();
         render();
+        setTimeout(() => fetchLeaderboard(true), 1800);
       } else {
         btn.dataset.armed = '1';
-        btn.innerHTML = `<span style="color:var(--err);font-weight:700;">한 번 더 누르면 진도가 모두 지워져요</span><span class="badge badge-err">초기화 실행</span>`;
+        btn.innerHTML = `<span style="color:var(--err);font-weight:700;">한 번 더 누르면 진도와 랭킹 점수가 0으로 초기화돼요</span><span class="badge badge-err">초기화 실행</span>`;
       }
     };
+  }
+
+  // 1-B. FULL RANKING VIEW
+  function renderRanking(main) {
+    const totalQuizBank = DATA.quizzes.length;
+    const myUnique = getUniqueCorrectCount();
+    const myAcc = Math.round(getAccuracyPct());
+    const myPct = totalQuizBank ? Math.round((myUnique / totalQuizBank) * 100) : 0;
+    const myNick = leaderboardState.me || '';
+    const items = leaderboardState.items || [];
+    const myIdx = myNick ? items.findIndex(r => r.nickname === myNick) : -1;
+    const myRow = myIdx >= 0 ? items[myIdx] : null;
+    const aboveRow = myIdx > 0 ? items[myIdx - 1] : null;
+    const gapText = aboveRow
+      ? (aboveRow.unique_correct_count > myUnique
+          ? `${aboveRow.rank}위(${aboveRow.nickname})까지 ${aboveRow.unique_correct_count - myUnique}문제!`
+          : `${aboveRow.rank}위(${aboveRow.nickname})와 동점! 정답률로 추월해 보세요`)
+      : (myIdx === 0 && items.length > 1 ? '현재 1위 유지 중!' : '문제를 풀수록 순위가 올라갑니다');
+
+    const posClass = (rank) => rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
+    const posLabel = (rank) => rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : String(rank);
+
+    main.innerHTML = `
+      <div class="rank-toolbar">
+        <button class="icon-btn" id="rankBackBtn" type="button">← 홈으로</button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="icon-btn" id="rankRefreshBtn" type="button">${leaderboardState.loading ? '불러오는 중...' : '새로고침'}</button>
+          <button class="icon-btn" id="rankSwitchBtn" type="button">계정 전환</button>
+        </div>
+      </div>
+
+      <section class="rank-me-sticky" aria-label="내 순위">
+        <div>
+          <div class="sub" style="font-size:12.5px;font-weight:700;">내 순위${myNick ? ' · ' + esc(myNick) : ''}</div>
+          <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px;">
+            <span class="rank-num-big">${myRow ? `${myRow.rank}위` : (leaderboardState.loading ? '...' : '순위 외')}</span>
+            <span class="sub" style="font-size:13px;">${esc(gapText)}</span>
+          </div>
+        </div>
+        <div style="text-align:right;font-variant-numeric:tabular-nums;">
+          <div style="font-size:18px;font-weight:800;">${myUnique} <span class="sub" style="font-size:13px;font-weight:500;">/ ${totalQuizBank}문제 (${myPct}%)</span></div>
+          <div class="sub" style="font-size:12.5px;">정답률 ${myAcc}% · 총 ${state.totalSolved}회 풀이</div>
+        </div>
+      </section>
+
+      ${leaderboardState.error ? `
+        <section class="card" style="text-align:center;padding:28px;">
+          <p style="color:var(--err);font-weight:700;">${esc(leaderboardState.error)}</p>
+          <button class="btn btn-outline" id="rankRetryBtn" type="button" style="margin-top:12px;">다시 시도</button>
+        </section>
+      ` : items.length ? `
+        <section class="rank-list" aria-label="전체 랭킹 목록">
+          ${items.map(r => {
+            const rankNum = Number(r.rank);
+            const cnt = Number(r.unique_correct_count) || 0;
+            const pct = totalQuizBank ? Math.min(100, Math.round((cnt / totalQuizBank) * 100)) : 0;
+            const accVal = Math.round(Number(r.accuracy) || 0);
+            const isMe = myNick && r.nickname === myNick;
+            return `
+              <article class="rank-row ${isMe ? 'is-me' : ''}">
+                <div class="rank-pos ${posClass(rankNum)}">${posLabel(rankNum)}</div>
+                <div class="rank-name-wrap">
+                  <div class="rank-name-line">
+                    <span class="rank-name-text">${esc(r.nickname)}</span>
+                    ${isMe ? '<span class="badge badge-brand" style="font-size:11px;padding:1px 6px;">나</span>' : ''}
+                  </div>
+                  <div class="rank-bar-track">
+                    <div class="rank-bar-fill" style="width:${pct}%"></div>
+                  </div>
+                </div>
+                <div class="rank-stats">
+                  <div class="rank-count">${cnt}<span class="sub" style="font-size:12px;font-weight:500;"> / ${totalQuizBank}</span></div>
+                  <div class="rank-acc">정답률 ${accVal}%</div>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </section>
+      ` : `
+        <section class="card" style="text-align:center;padding:36px;">
+          <h3>${leaderboardState.loading ? '랭킹을 불러오는 중입니다...' : '아직 등록된 랭킹이 없어요'}</h3>
+          <p class="sub" style="margin-top:6px;">퀴즈·모의고사·4장 문제를 풀면 자동으로 반영됩니다.</p>
+        </section>
+      `}
+
+      <p class="sub" style="font-size:12.5px;margin-top:14px;text-align:center;">
+        집계 기준: 퀴즈·모의고사·4장 고유 맞춘 문제 수 (자형 드릴 제외) · 동점 시 정답률 → 먼저 달성한 순
+      </p>
+    `;
+
+    $('#rankBackBtn').onclick = () => setTab('home');
+    $('#rankRefreshBtn').onclick = () => fetchLeaderboard(true);
+    $('#rankSwitchBtn').onclick = () => {
+      if (confirm('현재 계정에서 로그아웃하고 다른 아이디로 전환할까요?')) {
+        if (window.bsLogout) window.bsLogout();
+      }
+    };
+    const retryBtn = $('#rankRetryBtn');
+    if (retryBtn) retryBtn.onclick = () => fetchLeaderboard(true);
   }
 
   // 2. HANJA TAB (2-col on tablet/desktop, 3-col for glyph cards on wide desktop)
@@ -3053,6 +3482,8 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     b.onclick = () => setTab(b.dataset.tab);
   });
   $('#btnSummaryTop').onclick = () => setTab(currentTab, { subView: subView === 'summary' ? null : 'summary' });
+  if ($('#btnUserBadge')) $('#btnUserBadge').onclick = () => setTab('home', { subView: 'ranking' });
+  if ($('#sideRankingBtn')) $('#sideRankingBtn').onclick = () => setTab('home', { subView: 'ranking' });
   if ($('#sideSummaryBtn')) $('#sideSummaryBtn').onclick = () => setTab(currentTab, { subView: 'summary' });
   if ($('#sideWrongBtn')) $('#sideWrongBtn').onclick = () => setTab(currentTab, { subView: 'wrongNote' });
   $('#btnThemeToggle').onclick = () => {
@@ -3062,8 +3493,10 @@ const DATA = {"exam":{"title":"대학글쓰기 기말고사","dateISO":"2026-12-
     applyTheme();
   };
 
+  updateUserBadge();
   render();
   initServerSync();
+  fetchLeaderboard(true);
 })();
 </script>
 </body>
