@@ -1455,6 +1455,99 @@ p { margin: 0; }
   height: 1px;
   background: var(--border);
 }
+.quiz-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.quiz-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.quiz-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.quiz-hub-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.exclude-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-sub);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 80ms ease;
+}
+.exclude-toggle:hover {
+  border-color: var(--brand);
+}
+.exclude-toggle:active {
+  transform: scale(.98);
+}
+.exclude-toggle.is-on {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.exclude-toggle-track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background 160ms ease;
+}
+.exclude-toggle.is-on .exclude-toggle-track {
+  background: var(--brand);
+}
+.exclude-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 160ms ease;
+}
+.exclude-toggle.is-on .exclude-toggle-thumb {
+  transform: translateX(14px);
+}
+@media (max-width: 599px) {
+  .quiz-topbar-left {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .quiz-topbar-right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+}
 </style>
 </head>
 <body>
@@ -1641,7 +1734,8 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
     correctIds: {},
     uniqueAchievedAt: '',
     mockHistory: [],
-    theme: ''
+    theme: '',
+    excludeCorrect: true
   });
 
   function normalizeState(rawObj) {
@@ -1658,6 +1752,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
       }
     }
     if (!Array.isArray(st.mockHistory)) st.mockHistory = [];
+    if (typeof st.excludeCorrect !== 'boolean') st.excludeCorrect = true;
     const today = new Date().toISOString().slice(0, 10);
     if (st.todayDate !== today) {
       st.todayDate = today;
@@ -1907,8 +2002,16 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
     saveState();
   }
 
-  function pickWeightedQuizzes(pool, count) {
-    const scored = pool.map(q => {
+  const isQuizCorrect = (q) => Boolean(q && state.correctIds && state.correctIds[q.id]);
+
+  function filterByExcludeCorrect(pool) {
+    if (!state.excludeCorrect) return pool;
+    return pool.filter(q => !isQuizCorrect(q));
+  }
+
+  function pickWeightedQuizzes(pool, count, opts = {}) {
+    const source = opts.respectExclude === false ? pool : filterByExcludeCorrect(pool);
+    const scored = source.map(q => {
       let w = 1.0;
       if (q.star) w *= 2.5;
       const lt = state.leitner[q.id];
@@ -2146,7 +2249,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
       </div>
     `;
 
-    $('#ctaTodayQuiz').onclick = () => startQuizSession('daily', pickWeightedQuizzes(getCoreQuizzes(), 10));
+    $('#ctaTodayQuiz').onclick = () => startQuizByKey('daily', 10);
     renderNoticeModal();
     $('#goRankingBtn').onclick = () => setTab('home', { subView: 'ranking' });
     $('#goMockBtn').onclick = () => startMockExam();
@@ -2456,12 +2559,161 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
   }
 
   // 3. QUIZ ENGINE
-  function startQuizSession(mode, list) {
+  function getQuizPoolByKey(poolKey) {
+    const core = getCoreQuizzes();
+    switch (poolKey) {
+      case 'daily':
+      case 'mock':
+        return core;
+      case 'vocab':
+        return core.filter(q => q.type === 'mcq_blank' || q.type === 'mcq_spelling');
+      case 'multi':
+        return core.filter(q => q.type === 'multi');
+      case 'spacing':
+        return core.filter(q => q.type === 'spacing');
+      case 'baro':
+        return core.filter(q => q.tags.some(t => t.startsWith('바로쓰기')));
+      case 'cite':
+        return core.filter(q => q.tags.includes('4장'));
+      case 'hanja':
+        return DATA.quizzes.filter(isHanjaQuiz);
+      case 'pair':
+        return DATA.quizzes.filter(q => q.tags.includes('헷갈리는짝') || q.type === 'mcq_hanja_pair');
+      case 'wrong':
+        return state.wrongNote.map(id => quizById[id]).filter(Boolean);
+      default:
+        return core;
+    }
+  }
+
+  function renderExcludeCorrectToggle() {
+    const on = Boolean(state.excludeCorrect);
+    return `
+      <button type="button" role="switch" aria-checked="${on ? 'true' : 'false'}" class="exclude-toggle ${on ? 'is-on' : ''}" id="btnExcludeCorrectToggle">
+        <span class="exclude-toggle-track" aria-hidden="true"><span class="exclude-toggle-thumb"></span></span>
+        <span>맞춘 문제 제외</span>
+      </button>
+    `;
+  }
+
+  function bindExcludeCorrectToggle() {
+    const btn = $('#btnExcludeCorrectToggle');
+    if (!btn) return;
+    btn.onclick = (e) => {
+      if (e.detail > 0) btn.blur();
+      handleExcludeCorrectToggle();
+    };
+  }
+
+  function handleExcludeCorrectToggle() {
+    state.excludeCorrect = !state.excludeCorrect;
+    saveState();
+
+    if (!quizSession || quizSession.mode === 'wrong') {
+      render();
+      return;
+    }
+
+    if (quizSession.list.length === 0) {
+      if (!state.excludeCorrect) {
+        if (quizSession.mode === 'mock') startMockExam();
+        else startQuizByKey(quizSession.poolKey || quizSession.mode, quizSession.targetCount || 10);
+        return;
+      }
+      render();
+      return;
+    }
+
+    if (quizSession.idx >= quizSession.list.length) {
+      render();
+      return;
+    }
+
+    const doneCount = quizSession.answered ? quizSession.idx + 1 : quizSession.idx;
+    const donePrefix = quizSession.list.slice(0, doneCount);
+    const remaining = quizSession.list.slice(doneCount);
+    const targetCount = quizSession.targetCount || (quizSession.mode === 'mock' ? 60 : 10);
+
+    let nextRemaining = state.excludeCorrect
+      ? remaining.filter(q => !isQuizCorrect(q))
+      : remaining.slice();
+
+    const seenIds = new Set([...donePrefix.map(q => q.id), ...nextRemaining.map(q => q.id)]);
+    const need = Math.max(0, targetCount - (donePrefix.length + nextRemaining.length));
+    if (need > 0) {
+      const candidates = getQuizPoolByKey(quizSession.poolKey || quizSession.mode).filter(q => !seenIds.has(q.id));
+      const added = pickWeightedQuizzes(candidates, need);
+      nextRemaining = [...nextRemaining, ...added];
+    }
+
+    const prevCurrentId = !quizSession.answered && quizSession.list[quizSession.idx]
+      ? quizSession.list[quizSession.idx].id
+      : null;
+    quizSession.list = [...donePrefix, ...nextRemaining];
+
+    if (quizSession.answered) {
+      const toggleBtn = $('#btnExcludeCorrectToggle');
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('is-on', state.excludeCorrect);
+        toggleBtn.setAttribute('aria-checked', state.excludeCorrect ? 'true' : 'false');
+      }
+      const counterEl = $('#quizCounter');
+      if (counterEl) counterEl.textContent = `${quizSession.idx + 1} / ${quizSession.list.length}`;
+      const progEl = $('#quizProgressFill');
+      if (progEl) progEl.style.width = `${Math.round((quizSession.idx / quizSession.list.length) * 100)}%`;
+      const nextBtn = $('#inlineNextBtn');
+      if (nextBtn) {
+        const isLast = quizSession.idx >= quizSession.list.length - 1;
+        nextBtn.textContent = isLast ? '결과 확인하기' : '다음 문제 풀기 (Enter)';
+      }
+      return;
+    }
+
+    if (quizSession.list.length === 0) {
+      stopMockTimer();
+      render();
+      return;
+    }
+
+    if (quizSession.idx >= quizSession.list.length) {
+      render();
+      return;
+    }
+
+    const newCurrentId = quizSession.list[quizSession.idx] ? quizSession.list[quizSession.idx].id : null;
+    if (prevCurrentId && prevCurrentId === newCurrentId) {
+      const toggleBtn = $('#btnExcludeCorrectToggle');
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('is-on', state.excludeCorrect);
+        toggleBtn.setAttribute('aria-checked', state.excludeCorrect ? 'true' : 'false');
+      }
+      const counterEl = $('#quizCounter');
+      if (counterEl) counterEl.textContent = `${quizSession.idx + 1} / ${quizSession.list.length}`;
+      const progEl = $('#quizProgressFill');
+      if (progEl) progEl.style.width = `${Math.round((quizSession.idx / quizSession.list.length) * 100)}%`;
+      return;
+    }
+
+    render();
+  }
+
+  function startQuizByKey(poolKey, count = 10) {
+    const pool = getQuizPoolByKey(poolKey);
+    const list = poolKey === 'wrong'
+      ? pool.slice(0, count)
+      : pickWeightedQuizzes(pool, count);
+    if (poolKey === 'wrong' && !list.length) return;
+    startQuizSession(poolKey, list, { poolKey, targetCount: count });
+  }
+
+  function startQuizSession(mode, list, meta = {}) {
     stopMockTimer();
-    if (!list.length) return;
+    if (!list.length && mode === 'wrong') return;
     quizSession = {
       mode,
       list,
+      poolKey: meta.poolKey || mode,
+      targetCount: meta.targetCount || (mode === 'mock' ? 60 : Math.max(list.length, 10)),
       idx: 0,
       results: [],
       timerSec: mode === 'mock' ? 3600 : 0,
@@ -2469,7 +2721,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
       timerId: null,
       answered: false
     };
-    if (mode === 'mock') {
+    if (mode === 'mock' && list.length > 0) {
       quizSession.timerId = setInterval(() => {
         if (!quizSession) return;
         quizSession.timerSec -= 1;
@@ -2509,7 +2761,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
       const j = Math.floor(Math.random() * (i + 1));
       [combined[i], combined[j]] = [combined[j], combined[i]];
     }
-    startQuizSession('mock', combined.slice(0, 60));
+    startQuizSession('mock', combined.slice(0, 60), { poolKey: 'mock', targetCount: 60 });
   }
 
   function formatTime(sec) {
@@ -2519,6 +2771,37 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
 
   function renderQuiz(main) {
     if (!quizSession) { renderQuizHub(main); return; }
+    if (quizSession.list.length === 0) {
+      main.innerHTML = `
+        <div class="quiz-wrap">
+          <div class="quiz-topbar">
+            <div class="quiz-topbar-left">
+              <button class="icon-btn" id="btnQuitQuiz" type="button" style="min-height:40px;font-size:13px;">← 목록</button>
+              ${renderExcludeCorrectToggle()}
+            </div>
+          </div>
+          <section class="card" style="text-align:center;padding:36px 24px;">
+            <span class="badge badge-ok" style="margin-bottom:10px;">정복 완료</span>
+            <h2 style="margin:0 0 8px;">이 범위의 문제를 모두 맞혔어요!</h2>
+            <p class="sub" style="margin:0 0 20px;">
+              맞춘 문제 제외가 켜져 있어 출제할 새 문제가 없어요.<br>
+              좌상단 토글을 끄면 맞췄던 문제도 다시 복습할 수 있어요.
+            </p>
+            <div class="btn-row" style="max-width:420px;margin:0 auto;">
+              <button class="btn btn-outline" id="btnEmptyBackHub" type="button">퀴즈 목록으로</button>
+              <button class="btn btn-primary" id="btnEmptyIncludeCorrect" type="button">맞춘 문제 포함해 풀기</button>
+            </div>
+          </section>
+        </div>
+      `;
+      $('#btnQuitQuiz').onclick = () => { stopMockTimer(); quizSession = null; render(); };
+      $('#btnEmptyBackHub').onclick = () => { stopMockTimer(); quizSession = null; render(); };
+      $('#btnEmptyIncludeCorrect').onclick = () => {
+        if (state.excludeCorrect) handleExcludeCorrectToggle();
+      };
+      bindExcludeCorrectToggle();
+      return;
+    }
     if (quizSession.idx >= quizSession.list.length) { renderQuizFinish(main); return; }
     const q = quizSession.list[quizSession.idx];
     const pct = Math.round(((quizSession.idx) / quizSession.list.length) * 100);
@@ -2534,12 +2817,17 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
 
     main.innerHTML = `
       <div class="quiz-wrap">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <button class="icon-btn" id="btnQuitQuiz" type="button" style="min-height:40px;font-size:13px;">목록으로</button>
-          <div style="font-size:15px;font-weight:700;">${quizSession.idx + 1} / ${quizSession.list.length}</div>
-          ${quizSession.mode === 'mock' ? `<span class="timer-pill" id="mockTimer">${formatTime(quizSession.timerSec)}</span>` : `<span class="badge ${q.star && !isHanjaQuiz(q) ? 'badge-brand' : 'badge-sub'}">${isHanjaQuiz(q) ? '선택 · 한자' : (q.star ? '★ 최우선' : esc(q.tags[0] || '퀴즈'))}</span>`}
+        <div class="quiz-topbar">
+          <div class="quiz-topbar-left">
+            <button class="icon-btn" id="btnQuitQuiz" type="button" style="min-height:40px;font-size:13px;">← 목록</button>
+            ${quizSession.mode !== 'wrong' ? renderExcludeCorrectToggle() : ''}
+          </div>
+          <div class="quiz-topbar-right">
+            <div id="quizCounter" style="font-size:15px;font-weight:700;">${quizSession.idx + 1} / ${quizSession.list.length}</div>
+            ${quizSession.mode === 'mock' ? `<span class="timer-pill" id="mockTimer">${formatTime(quizSession.timerSec)}</span>` : `<span class="badge ${q.star && !isHanjaQuiz(q) ? 'badge-brand' : 'badge-sub'}">${isHanjaQuiz(q) ? '선택 · 한자' : (q.star ? '★ 최우선' : esc(q.tags[0] || '퀴즈'))}</span>`}
+          </div>
         </div>
-        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+        <div class="progress-track"><div class="progress-fill" id="quizProgressFill" style="width:${pct}%"></div></div>
 
         <section class="card" id="quizCard">
           ${polHtml}
@@ -2553,6 +2841,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
     `;
 
     $('#btnQuitQuiz').onclick = () => { stopMockTimer(); quizSession = null; render(); };
+    bindExcludeCorrectToggle();
 
     const area = $('#quizInteractive');
     if (q.type.startsWith('mcq') || q.type === 'cite_mcq') renderMcq(area, q);
@@ -2564,29 +2853,37 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
   }
 
   function renderQuizHub(main) {
-    const core = getCoreQuizzes();
-    const vocabPool = core.filter(q => q.type === 'mcq_blank' || q.type === 'mcq_spelling');
-    const multiPool = core.filter(q => q.type === 'multi');
-    const hanjaPool = DATA.quizzes.filter(isHanjaQuiz);
-    const pairPool = DATA.quizzes.filter(q => q.tags.includes('헷갈리는짝') || q.type === 'mcq_hanja_pair');
+    const core = getQuizPoolByKey('daily');
+    const vocabPool = getQuizPoolByKey('vocab');
+    const multiPool = getQuizPoolByKey('multi');
+    const spacingPool = getQuizPoolByKey('spacing');
+    const baroPool = getQuizPoolByKey('baro');
+    const citePool = getQuizPoolByKey('cite');
+    const hanjaPool = getQuizPoolByKey('hanja');
+    const pairPool = getQuizPoolByKey('pair');
+
+    const countRemaining = (pool) => pool.filter(q => !isQuizCorrect(q)).length;
+    const poolCountLabel = (pool) => {
+      if (!state.excludeCorrect) return `${pool.length}문항`;
+      const rem = countRemaining(pool);
+      return rem > 0 ? `미정복 ${rem}/${pool.length}문항` : `${pool.length}문항 정복 완료`;
+    };
+    const isPoolDone = (pool) => Boolean(state.excludeCorrect && pool.length > 0 && countRemaining(pool) === 0);
 
     const coreCategories = [
-      { title: '오늘의 추천 10문항', desc: `한자 제외 · 최우선 항목과 오답 복습을 2.5배 가중 출제해요 (${core.length}문항 중)`, badge: '추천', highlight: true, action: () => startQuizSession('daily', pickWeightedQuizzes(core, 10)) },
-      { title: '실전 모의고사 (60문항 · 60분)', desc: '한자 제외 · 한글 어휘·바로쓰기·4장 인용 실전 페이스로 훈련해요', badge: '60분', highlight: true, action: () => startMockExam() },
-      { title: '한글 어휘 · 맞춤법 표기', desc: `헷갈리는 한글 어휘 빈칸과 올바른 표기 집중 (${vocabPool.length}문항)`, badge: '어휘', action: () => startQuizSession('vocab', pickWeightedQuizzes(vocabPool, 10)) },
-      { title: '모두 고르시오 (부분 점수 없음)', desc: `정답 1~5개 비공개 · 하나라도 틀리면 오답 규칙 적용 (${multiPool.length}문항)`, badge: '고난도', action: () => startQuizSession('multi', pickWeightedQuizzes(multiPool, 10)) },
-      { title: '띄어쓰기 탭 훈련 (교재 p.223)', desc: '글자 사이를 직접 눌러 공백을 넣어요 (15문장 수록)', badge: '필출', action: () => startQuizSession('spacing', pickWeightedQuizzes(core.filter(q => q.type === 'spacing'), 10)) },
-      { title: '우리말 바로쓰기 1~4강', desc: '맞춤법·표준어·올바른 문장·적절한 문장 교정', badge: '어문', action: () => startQuizSession('baro', pickWeightedQuizzes(core.filter(q => q.tags.some(t => t.startsWith('바로쓰기'))), 10)) },
-      { title: '4장 인용·주석·참고문헌', desc: '외각주 구두점, 배열 순서, 자료 1~10 직접 쓰기', badge: '4장', action: () => startQuizSession('cite', pickWeightedQuizzes(core.filter(q => q.tags.includes('4장')), 10)) },
-      { title: `오답 노트만 다시 풀기 (${state.wrongNote.length}문항)`, desc: '틀렸던 문제만 모아 100% 맞힐 때까지 복습해요', badge: '복습', action: () => {
-        const list = state.wrongNote.map(id => quizById[id]).filter(Boolean).slice(0, 10);
-        if (list.length) startQuizSession('wrong', list);
-      }}
+      { title: '오늘의 추천 10문항', desc: `한자 제외 · 최우선 항목과 오답 복습을 2.5배 가중 출제해요 (${poolCountLabel(core)})`, badge: '추천', highlight: true, done: isPoolDone(core), action: () => startQuizByKey('daily', 10) },
+      { title: '실전 모의고사 (60문항 · 60분)', desc: `한자 제외 · 한글 어휘·바로쓰기·4장 인용 실전 페이스로 훈련해요 (${poolCountLabel(core)})`, badge: '60분', highlight: true, done: isPoolDone(core), action: () => startMockExam() },
+      { title: '한글 어휘 · 맞춤법 표기', desc: `헷갈리는 한글 어휘 빈칸과 올바른 표기 집중 (${poolCountLabel(vocabPool)})`, badge: '어휘', done: isPoolDone(vocabPool), action: () => startQuizByKey('vocab', 10) },
+      { title: '모두 고르시오 (부분 점수 없음)', desc: `정답 1~5개 비공개 · 하나라도 틀리면 오답 규칙 적용 (${poolCountLabel(multiPool)})`, badge: '고난도', done: isPoolDone(multiPool), action: () => startQuizByKey('multi', 10) },
+      { title: '띄어쓰기 탭 훈련 (교재 p.223)', desc: `글자 사이를 직접 눌러 공백을 넣어요 (${poolCountLabel(spacingPool)})`, badge: '필출', done: isPoolDone(spacingPool), action: () => startQuizByKey('spacing', 10) },
+      { title: '우리말 바로쓰기 1~4강', desc: `맞춤법·표준어·올바른 문장·적절한 문장 교정 (${poolCountLabel(baroPool)})`, badge: '어문', done: isPoolDone(baroPool), action: () => startQuizByKey('baro', 10) },
+      { title: '4장 인용·주석·참고문헌', desc: `외각주 구두점, 배열 순서, 자료 1~10 직접 쓰기 (${poolCountLabel(citePool)})`, badge: '4장', done: isPoolDone(citePool), action: () => startQuizByKey('cite', 10) },
+      { title: `오답 노트만 다시 풀기 (${state.wrongNote.length}문항)`, desc: '틀렸던 문제만 모아 100% 맞힐 때까지 복습해요', badge: '복습', action: () => startQuizByKey('wrong', 10) }
     ];
 
     const optionalHanjaCategories = [
-      { title: '한자 모양·독음·훈음 집중', desc: `자형이 비슷한 한자·독음·훈음 자율 학습 (${hanjaPool.length}문항)`, badge: '선택', action: () => startQuizSession('hanja', pickWeightedQuizzes(hanjaPool, 10)) },
-      { title: '헷갈리는 짝 구분 (한자 포함)', desc: `규명/구명, 반증/방증, 재고/제고 등 한자까지 구분 (${pairPool.length}문항)`, badge: '선택', action: () => startQuizSession('pair', pickWeightedQuizzes(pairPool, 10)) }
+      { title: '한자 모양·독음·훈음 집중', desc: `자형이 비슷한 한자·독음·훈음 자율 학습 (${poolCountLabel(hanjaPool)})`, badge: '선택', done: isPoolDone(hanjaPool), action: () => startQuizByKey('hanja', 10) },
+      { title: '헷갈리는 짝 구분 (한자 포함)', desc: `규명/구명, 반증/방증, 재고/제고 등 한자까지 구분 (${poolCountLabel(pairPool)})`, badge: '선택', done: isPoolDone(pairPool), action: () => startQuizByKey('pair', 10) }
     ];
 
     const allCats = [...coreCategories, ...optionalHanjaCategories];
@@ -2596,12 +2893,18 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
           <div style="font-size:16px;font-weight:700;color:var(--text);">${esc(c.title)}</div>
           <div class="sub" style="margin-top:4px;">${esc(c.desc)}</div>
         </div>
-        <span class="badge ${c.highlight ? 'badge-brand' : 'badge-sub'}" style="flex-shrink:0;">${esc(c.badge)}</span>
+        <span class="badge ${c.done ? 'badge-ok' : (c.highlight ? 'badge-brand' : 'badge-sub')}" style="flex-shrink:0;">${esc(c.done ? '정복 완료' : c.badge)}</span>
       </button>
     `;
 
+    const coreRem = countRemaining(core);
     main.innerHTML = `
-      <div class="sub">한글 어휘·어문·인용 ${core.length}문항(한자 제외)을 중심으로 10문항씩 풀거나 60분 모의고사에 도전해 보세요.</div>
+      <div class="quiz-hub-toolbar">
+        ${renderExcludeCorrectToggle()}
+        <div class="sub">${state.excludeCorrect
+          ? `맞췄던 문제는 제외하고 출제해요 · 핵심 미정복 ${coreRem}/${core.length}문항`
+          : `맞췄던 문제를 포함해 핵심 ${core.length}문항(한자 제외) 전체에서 출제해요.`}</div>
+      </div>
       <div class="card-grid">
         ${coreCategories.map((c, i) => renderCatCard(c, i)).join('')}
       </div>
@@ -2610,6 +2913,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
         ${optionalHanjaCategories.map((c, i) => renderCatCard(c, coreCategories.length + i)).join('')}
       </div>
     `;
+    bindExcludeCorrectToggle();
     main.querySelectorAll('[data-cat]').forEach(btn => {
       btn.onclick = () => allCats[Number(btn.dataset.cat)].action();
     });
@@ -3000,7 +3304,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
     `;
 
     $('#btnBackQuizHub').onclick = () => { quizSession = null; render(); };
-    $('#btnOneMoreSet').onclick = () => startQuizSession('daily', pickWeightedQuizzes(getCoreQuizzes(), 10));
+    $('#btnOneMoreSet').onclick = () => startQuizByKey('daily', 10);
   }
 
   // 4. HIGH-SPEED HANJA SHAPE TRAINER TAB (No slow handwriting!)
@@ -3361,7 +3665,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
       <div id="citeContent" class="card-grid"></div>
     `;
 
-    $('#btnStartCiteQuiz').onclick = () => startQuizSession('cite', pickWeightedQuizzes(DATA.quizzes.filter(q => q.tags.includes('4장')), 10));
+    $('#btnStartCiteQuiz').onclick = () => startQuizByKey('cite', 10);
     $('#citeChips').onclick = (e) => {
       const b = e.target.closest('.chip');
       if (!b) return;
