@@ -65,19 +65,31 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
   if (op === "ranking") {
+    async function fetchAll<T>(table: string, cols: string): Promise<{ data: T[]; error: unknown }> {
+      const pageSize = 1000;
+      const out: T[] = [];
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await db.from(table).select(cols).range(from, from + pageSize - 1);
+        if (error) return { data: [], error };
+        const chunk = (data ?? []) as T[];
+        out.push(...chunk);
+        if (chunk.length < pageSize) break;
+      }
+      return { data: out, error: null };
+    }
     const [learnersRes, progressRes] = await Promise.all([
-      db.from("learners").select("id, nickname, created_at"),
-      db.from("progress").select("learner_id, state, updated_at"),
+      fetchAll<{ id: string; nickname: string; created_at: string }>("learners", "id, nickname, created_at"),
+      fetchAll<{ learner_id: string; state: Record<string, unknown>; updated_at: string }>("progress", "learner_id, state, updated_at"),
     ]);
     if (learnersRes.error || progressRes.error) {
       return json({ error: "ranking_query_failed" }, 500);
     }
     const progMap = new Map<string, { state: Record<string, unknown>; updated_at: string }>();
-    for (const p of progressRes.data ?? []) {
+    for (const p of progressRes.data) {
       progMap.set(p.learner_id, { state: (p.state ?? {}) as Record<string, unknown>, updated_at: p.updated_at });
     }
     let meNickname = "";
-    const rows = (learnersRes.data ?? []).map((l) => {
+    const rows = learnersRes.data.map((l) => {
       if (l.id === s.learner_id) meNickname = l.nickname;
       const prog = progMap.get(l.id);
       const st = prog?.state ?? {};
@@ -111,8 +123,10 @@ Deno.serve(async (req) => {
       if (b.accuracy !== a.accuracy) return b.accuracy - a.accuracy;
       return new Date(a.achieved_at).getTime() - new Date(b.achieved_at).getTime();
     });
-    const items = rows.slice(0, 200).map((r, i) => ({ rank: i + 1, ...r }));
-    return json({ ok: true, me: meNickname, items });
+    const ranked = rows.map((r, i) => ({ rank: i + 1, ...r }));
+    const items = ranked.slice(0, 500);
+    const meRow = meNickname ? (ranked.find((r) => r.nickname === meNickname) ?? null) : null;
+    return json({ ok: true, me: meNickname, total: ranked.length, me_row: meRow, items });
   }
   if (op === "logout") {
     await db.from("sessions").delete().eq("token_hash", await sha(token));

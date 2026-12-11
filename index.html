@@ -1776,6 +1776,8 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
   let leaderboardState = {
     me: (window.__bsApi && window.__bsApi.getNickname()) || '',
     items: [],
+    total: 0,
+    meRow: null,
     loading: false,
     error: null,
     fetchedAt: 0
@@ -1822,6 +1824,8 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
         leaderboardState.error = '랭킹을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
       } else {
         leaderboardState.items = Array.isArray(j.items) ? j.items : [];
+        leaderboardState.total = Number(j.total) || leaderboardState.items.length;
+        leaderboardState.meRow = j.me_row || null;
         if (j.me) {
           leaderboardState.me = j.me;
           api.setNickname(j.me);
@@ -2127,7 +2131,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
     const myPct = totalQuizBank ? Math.round((myUnique / totalQuizBank) * 100) : 0;
     const myNick = leaderboardState.me || '';
     const lbItems = leaderboardState.items || [];
-    const myRow = myNick ? lbItems.find(r => r.nickname === myNick) : null;
+    const myRow = (myNick ? lbItems.find(r => r.nickname === myNick) : null) || leaderboardState.meRow;
     const myRankText = myRow ? `${myRow.rank}위` : (leaderboardState.loading ? '집계 중...' : '-');
     const top3 = lbItems.slice(0, 3);
     const medalOf = (rank) => rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}위`;
@@ -2281,7 +2285,8 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
     const myNick = leaderboardState.me || '';
     const items = leaderboardState.items || [];
     const myIdx = myNick ? items.findIndex(r => r.nickname === myNick) : -1;
-    const myRow = myIdx >= 0 ? items[myIdx] : null;
+    const myRow = (myIdx >= 0 ? items[myIdx] : null) || leaderboardState.meRow;
+    const totalParticipants = leaderboardState.total || items.length;
     const aboveRow = myIdx > 0 ? items[myIdx - 1] : null;
     const gapText = aboveRow
       ? (aboveRow.unique_correct_count > myUnique
@@ -2356,7 +2361,7 @@ const DATA = {"exam": {"title": "대학글쓰기 기말고사", "dateISO": "2026
       `}
 
       <p class="sub" style="font-size:12.5px;margin-top:14px;text-align:center;">
-        집계 기준: 퀴즈·모의고사·4장 고유 맞춘 문제 수 (자형 드릴 제외) · 동점 시 정답률 → 먼저 달성한 순
+        ${totalParticipants ? `총 ${totalParticipants}명 참여${totalParticipants > items.length ? ` (상위 ${items.length}위까지 표시)` : ''} · ` : ''}집계 기준: 퀴즈·모의고사·4장 고유 맞춘 문제 수 (자형 드릴 제외) · 동점 시 정답률 → 먼저 달성한 순
       </p>
     `;
 
